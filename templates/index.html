@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RunWeaver - Fitness File Merger</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/vendor/chart.umd.js"></script>
+    <style>
+        .upload-zone {
+            transition: all 0.3s ease;
+        }
+        .upload-zone.dragover {
+            @apply bg-blue-50 border-blue-400;
+        }
+        .spinner {
+            border-top: 3px solid rgba(59, 130, 246, 0.3);
+            border-right: 3px solid rgba(59, 130, 246, 0.3);
+            border-bottom: 3px solid rgba(59, 130, 246, 0.3);
+            border-left: 3px solid #3b82f6;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="min-h-screen">
+        <!-- Header -->
+        <header class="bg-white shadow">
+            <div class="max-w-7xl mx-auto px-4 py-6">
+                <h1 class="text-3xl font-bold text-gray-900">RunWeaver</h1>
+                <p class="text-gray-600 mt-2">Merge fitness files and analyze your runs</p>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="max-w-7xl mx-auto px-4 py-8">
+            <!-- Navigation -->
+            <div class="flex gap-4 mb-8">
+                <a href="/" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Merge Tool</a>
+                <a href="/dashboard" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300">Dashboard</a>
+                <a href="/activities" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300">Activities</a>
+            </div>
+
+            <!-- File Upload Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                <!-- File 1 -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">File 1 (GPS or Sensor Data)</label>
+                    <div id="upload-zone-1" class="upload-zone border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-blue-400">
+                        <input type="file" id="file1-input" accept=".gpx,.tcx,.fit" class="hidden">
+                        <svg class="mx-auto h-12 w-12 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                        </svg>
+                        <p id="file1-label" class="text-gray-600">Drag & drop or click to upload GPX/TCX/FIT</p>
+                    </div>
+                    <div id="file1-preview" class="mt-4 hidden bg-white border border-gray-200 rounded-lg p-4">
+                        <p id="file1-name" class="font-medium text-gray-900"></p>
+                        <p id="file1-summary" class="text-sm text-gray-600 mt-1"></p>
+                        <button type="button" onclick="clearFile(1)" class="mt-2 text-sm text-red-600 hover:text-red-700">Clear</button>
+                    </div>
+                </div>
+
+                <!-- File 2 -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">File 2 (Optional - GPS or Sensor Data)</label>
+                    <div id="upload-zone-2" class="upload-zone border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-blue-400">
+                        <input type="file" id="file2-input" accept=".gpx,.tcx,.fit" class="hidden">
+                        <svg class="mx-auto h-12 w-12 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                        </svg>
+                        <p id="file2-label" class="text-gray-600">Drag & drop or click to upload GPX/TCX/FIT</p>
+                    </div>
+                    <div id="file2-preview" class="mt-4 hidden bg-white border border-gray-200 rounded-lg p-4">
+                        <p id="file2-name" class="font-medium text-gray-900"></p>
+                        <p id="file2-summary" class="text-sm text-gray-600 mt-1"></p>
+                        <button type="button" onclick="clearFile(2)" class="mt-2 text-sm text-red-600 hover:text-red-700">Clear</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Merge Options -->
+            <div class="bg-white rounded-lg shadow p-6 mb-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Merge Options</h2>
+                <div class="space-y-4">
+                    <label class="flex items-center">
+                        <input type="checkbox" id="halve-cadence" checked class="w-4 h-4 text-blue-600">
+                        <span class="ml-3 text-gray-700">Halve cadence from cadence-only files</span>
+                    </label>
+                    <div>
+                        <label for="time-offset" class="block text-sm font-medium text-gray-700 mb-1">Time offset (minutes)</label>
+                        <input type="number" id="time-offset" value="4" min="-120" max="120" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                    </div>
+                    <div>
+                        <label for="lap-mode" class="block text-sm font-medium text-gray-700 mb-1">Lap detection mode</label>
+                        <select id="lap-mode" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                            <option value="auto">Auto (preserve device laps)</option>
+                            <option value="workout">Workout (auto-detect segments from pace)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Buttons -->
+            <div class="flex flex-wrap gap-4 mb-8">
+                <button id="preview-btn" class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
+                    <span id="preview-status">Preview Merge</span>
+                    <div id="preview-spinner" class="spinner w-4 h-4 hidden"></div>
+                </button>
+                <button id="merge-btn" class="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
+                    <span id="merge-status">Merge Files</span>
+                    <div id="merge-spinner" class="spinner w-4 h-4 hidden"></div>
+                </button>
+                <button id="auto-split-btn" class="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed" title="Auto-detect workout segments from pace changes">
+                    Auto-Detect Segments
+                </button>
+            </div>
+
+            <!-- Error/Status Messages -->
+            <div id="status-message" class="hidden rounded-lg p-4 mb-8"></div>
+
+            <!-- Preview Results -->
+            <div id="results-section" class="hidden space-y-8">
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Merge Results</h2>
+                    
+                    <!-- Overview Stats -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                        <div class="bg-gray-50 p-3 rounded">
+                            <p class="text-sm text-gray-600">Distance</p>
+                            <p id="overview-distance" class="text-xl font-bold text-gray-900">-</p>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <p class="text-sm text-gray-600">Duration</p>
+                            <p id="overview-duration" class="text-xl font-bold text-gray-900">-</p>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <p class="text-sm text-gray-600">Avg Pace</p>
+                            <p id="overview-pace" class="text-xl font-bold text-gray-900">-</p>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <p class="text-sm text-gray-600">Avg HR</p>
+                            <p id="overview-hr" class="text-xl font-bold text-gray-900">-</p>
+                        </div>
+                    </div>
+
+                    <!-- Graph -->
+                    <div class="mb-6">
+                        <canvas id="merge-graph" height="80"></canvas>
+                    </div>
+
+                    <!-- Download/Save Options -->
+                    <div class="flex flex-wrap gap-3">
+                        <button id="download-gpx" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Download GPX</button>
+                        <button id="download-tcx" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Download TCX</button>
+                        <button id="save-activity" class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700">Save to Dashboard</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let file1Data = null;
+        let file2Data = null;
+        let mergeData = null;
+
+        // File upload handling
+        function setupUploadZone(zoneId, inputId, fileNum) {
+            const zone = document.getElementById(zoneId);
+            const input = document.getElementById(inputId);
+
+            zone.addEventListener('click', () => input.click());
+            zone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                zone.classList.add('dragover');
+            });
+            zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('dragover');
+                handleFileInput(e.dataTransfer.files[0], fileNum);
+            });
+
+            input.addEventListener('change', (e) => {
+                if (e.target.files[0]) handleFileInput(e.target.files[0], fileNum);
+            });
+        }
+
+        async function handleFileInput(file, fileNum) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/api/preview', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                if (!response.ok) throw new Error(data.error);
+
+                if (fileNum === 1) {
+                    file1Data = data;
+                    showPreview(1, file.name, data);
+                } else {
+                    file2Data = data;
+                    showPreview(2, file.name, data);
+                }
+                updatePreview();
+            } catch (err) {
+                showError(err.message);
+            }
+        }
+
+        function showPreview(fileNum, filename, data) {
+            const preview = document.getElementById(`file${fileNum}-preview`);
+            const name = document.getElementById(`file${fileNum}-name`);
+            const summary = document.getElementById(`file${fileNum}-summary`);
+            
+            name.textContent = filename;
+            const flags = [];
+            if (data.has_hr) flags.push('HR');
+            if (data.has_cadence) flags.push('Cadence');
+            if (data.has_temp) flags.push('Temp');
+            
+            summary.textContent = `${data.distance} km · ${data.duration} · ${data.trackpoints} points${flags.length ? ' · ' + flags.join(', ') : ''}`;
+            preview.classList.remove('hidden');
+        }
+
+        function clearFile(fileNum) {
+            if (fileNum === 1) {
+                file1Data = null;
+                document.getElementById('file1-input').value = '';
+                document.getElementById('file1-preview').classList.add('hidden');
+            } else {
+                file2Data = null;
+                document.getElementById('file2-input').value = '';
+                document.getElementById('file2-preview').classList.add('hidden');
+            }
+            updatePreview();
+        }
+
+        function updatePreview() {
+            const hasFile = file1Data || file2Data;
+            document.getElementById('preview-btn').disabled = !hasFile;
+            document.getElementById('merge-btn').disabled = !hasFile;
+            document.getElementById('auto-split-btn').disabled = !hasFile;
+        }
+
+        async function previewMerge() {
+            if (!file1Data && !file2Data) {
+                showError('Please upload at least one file');
+                return;
+            }
+
+            const formData = new FormData();
+            if (file1Data) formData.append('file1', document.getElementById('file1-input').files[0]);
+            if (file2Data) formData.append('file2', document.getElementById('file2-input').files[0]);
+            
+            const options = {
+                halveCadence: document.getElementById('halve-cadence').checked,
+                offset: parseInt(document.getElementById('time-offset').value),
+                lapMode: document.getElementById('lap-mode').value
+            };
+            formData.append('options', JSON.stringify(options));
+
+            setLoading(true, 'preview');
+            try {
+                const response = await fetch('/api/merge', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                if (!response.ok) throw new Error(data.error);
+
+                mergeData = data;
+                displayResults(data);
+            } catch (err) {
+                showError(err.message);
+            } finally {
+                setLoading(false, 'preview');
+            }
+        }
+
+        async function autoSplit() {
+            if (!file1Data && !file2Data) {
+                showError('Please upload at least one file');
+                return;
+            }
+
+            const formData = new FormData();
+            if (file1Data) formData.append('file1', document.getElementById('file1-input').files[0]);
+            if (file2Data) formData.append('file2', document.getElementById('file2-input').files[0]);
+
+            setLoading(true, 'preview');
+            try {
+                const response = await fetch('/api/auto-split', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                if (!response.ok) throw new Error(data.error);
+
+                mergeData = data;
+                document.getElementById('lap-mode').value = 'workout';
+                showError('Segments auto-detected! ' + (data.segments ? data.segments.length + ' segments found' : 'Ready to merge.'));
+            } catch (err) {
+                showError(err.message);
+            } finally {
+                setLoading(false, 'preview');
+            }
+        }
+
+        function displayResults(data) {
+            document.getElementById('overview-distance').textContent = data.overview.distance + ' km';
+            document.getElementById('overview-duration').textContent = data.overview.duration;
+            document.getElementById('overview-pace').textContent = data.overview.avg_pace;
+            document.getElementById('overview-hr').textContent = (data.overview.avg_hr || 'N/A') + (data.overview.avg_hr ? ' bpm' : '');
+
+            // Graph
+            if (data.graph && data.graph.labels) {
+                const ctx = document.getElementById('merge-graph').getContext('2d');
+                if (window.mergeChart) window.mergeChart.destroy();
+                
+                window.mergeChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: data.graph.labels,
+                        datasets: [
+                            { label: 'Pace (min/km)', data: data.graph.pace, borderColor: '#3b82f6', tension: 0.3, yAxisID: 'y' },
+                            { label: 'HR (bpm)', data: data.graph.hr, borderColor: '#ef4444', tension: 0.3, yAxisID: 'y1' },
+                            { label: 'Elevation (m)', data: data.graph.elevation, borderColor: '#8b5cf6', tension: 0.3, yAxisID: 'y2' }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        interaction: { mode: 'index', intersect: false },
+                        scales: {
+                            y: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Pace (min/km)' } },
+                            y1: { type: 'linear', display: true, position: 'right', title: { display: true, text: 'HR (bpm)' } },
+                            y2: { display: false }
+                        }
+                    }
+                });
+            }
+
+            document.getElementById('results-section').classList.remove('hidden');
+        }
+
+        async function downloadFile(format) {
+            if (!mergeData) return;
+            const content = format === 'gpx' ? mergeData.gpx_content : mergeData.tcx_content;
+            const filename = `workout.${format}`;
+            const blob = new Blob([content], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        async function saveActivity() {
+            if (!mergeData) return;
+            
+            const name = prompt('Activity name:', 'My Run');
+            if (!name) return;
+
+            const payload = {
+                name: name,
+                gpx_content: mergeData.gpx_content,
+                run_type: 'easy'
+            };
+
+            try {
+                const response = await fetch('/api/save-activity', { 
+                    method: 'POST', 
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+
+                if (!response.ok) throw new Error(data.error);
+                showSuccess('Activity saved! Redirecting...');
+                setTimeout(() => window.location.href = '/dashboard/activity?id=' + data.id, 2000);
+            } catch (err) {
+                showError(err.message);
+            }
+        }
+
+        function setLoading(loading, button) {
+            const btn = document.getElementById(`${button}-btn`);
+            const spinner = document.getElementById(`${button}-spinner`);
+            btn.disabled = loading;
+            if (loading) spinner.classList.remove('hidden');
+            else spinner.classList.add('hidden');
+        }
+
+        function showError(msg) {
+            const el = document.getElementById('status-message');
+            el.className = 'rounded-lg p-4 mb-8 bg-red-50 border border-red-200 text-red-800';
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        function showSuccess(msg) {
+            const el = document.getElementById('status-message');
+            el.className = 'rounded-lg p-4 mb-8 bg-green-50 border border-green-200 text-green-800';
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        function formatDuration(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            return (h > 0 ? h + ':' : '') + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+        }
+
+        // Event listeners
+        document.getElementById('preview-btn').addEventListener('click', previewMerge);
+        document.getElementById('merge-btn').addEventListener('click', previewMerge);
+        document.getElementById('auto-split-btn').addEventListener('click', autoSplit);
+        document.getElementById('download-gpx').addEventListener('click', () => downloadFile('gpx'));
+        document.getElementById('download-tcx').addEventListener('click', () => downloadFile('tcx'));
+        document.getElementById('save-activity').addEventListener('click', saveActivity);
+
+        setupUploadZone('upload-zone-1', 'file1-input', 1);
+        setupUploadZone('upload-zone-2', 'file2-input', 2);
+    </script>
+</body>
+</html>

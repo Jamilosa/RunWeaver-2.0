@@ -1,0 +1,6 @@
+flask
+Flask-SQLAlchemy
+psycopg2-binary
+fitparse
+requests
+python-dotenv

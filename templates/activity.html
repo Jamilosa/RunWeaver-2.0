@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RunWeaver - Activity Details</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/vendor/chart.umd.js"></script>
+    <script src="/static/vendor/leaflet.js"></script>
+    <link rel="stylesheet" href="/static/vendor/leaflet.css">
+</head>
+<body class="bg-gray-50">
+    <div class="min-h-screen">
+        <!-- Header -->
+        <header class="bg-white shadow">
+            <div class="max-w-7xl mx-auto px-4 py-6">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h1 id="activity-name" class="text-3xl font-bold text-gray-900">Activity</h1>
+                        <p id="activity-date" class="text-gray-600 mt-2">-</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="edit-btn" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Edit</button>
+                        <button id="delete-btn" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">Delete</button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Navigation -->
+        <nav class="bg-white border-b border-gray-200">
+            <div class="max-w-7xl mx-auto px-4">
+                <div class="flex gap-4">
+                    <a href="/" class="px-4 py-3 text-gray-700 hover:text-blue-600">Merge Tool</a>
+                    <a href="/dashboard" class="px-4 py-3 text-gray-700 hover:text-blue-600">Dashboard</a>
+                    <a href="/activities" class="px-4 py-3 text-gray-700 hover:text-blue-600">Activities</a>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="max-w-7xl mx-auto px-4 py-8">
+            <!-- Quick Stats -->
+            <div class="grid grid-cols-2 md:grid-cols-6 gap-4 mb-8">
+                <div class="bg-white rounded-lg shadow p-4">
+                    <p class="text-sm text-gray-600">Distance</p>
+                    <p id="stat-distance" class="text-2xl font-bold text-blue-600 mt-1">-</p>
+                </div>
+                <div class="bg-white rounded-lg shadow p-4">
+                    <p class="text-sm text-gray-600">Duration</p>
+                    <p id="stat-duration" class="text-2xl font-bold text-green-600 mt-1">-</p>
+                </div>
+                <div class="bg-white rounded-lg shadow p-4">
+                    <p class="text-sm text-gray-600">Pace</p>
+                    <p id="stat-pace" class="text-2xl font-bold text-purple-600 mt-1">-</p>
+                </div>
+                <div class="bg-white rounded-lg shadow p-4">
+                    <p class="text-sm text-gray-600">Avg HR</p>
+                    <p id="stat-hr" class="text-2xl font-bold text-red-600 mt-1">-</p>
+                </div>
+                <div class="bg-white rounded-lg shadow p-4">
+                    <p class="text-sm text-gray-600">Elevation</p>
+                    <p id="stat-elevation" class="text-2xl font-bold text-orange-600 mt-1">-</p>
+                </div>
+                <div class="bg-white rounded-lg shadow p-4">
+                    <p class="text-sm text-gray-600">Relative Effort</p>
+                    <p id="stat-effort" class="text-2xl font-bold text-indigo-600 mt-1">-</p>
+                </div>
+            </div>
+
+            <!-- Map -->
+            <div class="bg-white rounded-lg shadow p-6 mb-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Route</h2>
+                <div id="map" style="height: 400px;" class="rounded-lg"></div>
+            </div>
+
+            <!-- Charts -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-4">Pace & Elevation</h3>
+                    <canvas id="pace-elevation-chart" height="100"></canvas>
+                </div>
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-4">HR & Cadence</h3>
+                    <canvas id="hr-cadence-chart" height="100"></canvas>
+                </div>
+            </div>
+
+            <!-- Detailed Metrics -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Performance</h2>
+                    <div class="space-y-3">
+                        <div class="flex justify-between"><span class="text-gray-600">Max Heart Rate</span><span id="metric-hr-max" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Min Heart Rate</span><span id="metric-hr-min" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Max Cadence</span><span id="metric-cadence-max" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Avg Cadence</span><span id="metric-cadence-avg" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Max Speed</span><span id="metric-speed-max" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Avg Speed</span><span id="metric-speed-avg" class="font-mono">-</span></div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Advanced Metrics</h2>
+                    <div class="space-y-3">
+                        <div class="flex justify-between"><span class="text-gray-600">Elevation Gain</span><span id="metric-elev-gain" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Elevation Loss</span><span id="metric-elev-loss" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Max Elevation</span><span id="metric-elev-max" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Min Elevation</span><span id="metric-elev-min" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Avg Power</span><span id="metric-power-avg" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Max Power</span><span id="metric-power-max" class="font-mono">-</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- HR Zones -->
+            <div class="bg-white rounded-lg shadow p-6 mb-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Heart Rate Zones</h2>
+                <div id="hr-zones-container" class="space-y-2">
+                    <p class="text-gray-600">Loading...</p>
+                </div>
+            </div>
+
+            <!-- Laps -->
+            <div class="bg-white rounded-lg shadow p-6 mb-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Splits (1 km)</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-50 border-b">
+                            <tr>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">Lap</th>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">Distance</th>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">Time</th>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">Pace</th>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">HR</th>
+                            </tr>
+                        </thead>
+                        <tbody id="laps-table" class="text-gray-700">
+                            <tr><td colspan="5" class="px-4 py-2 text-center text-gray-600">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Best Efforts -->
+            <div class="bg-white rounded-lg shadow p-6 mb-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Personal Records at Standard Distances</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-50 border-b">
+                            <tr>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">Distance</th>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">Time</th>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">Pace</th>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">Avg HR</th>
+                                <th class="px-4 py-2 text-left font-medium text-gray-700">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="efforts-table" class="text-gray-700">
+                            <tr><td colspan="5" class="px-4 py-2 text-center text-gray-600">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Notes -->
+            <div class="bg-white rounded-lg shadow p-6 mb-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Notes</h2>
+                <textarea id="notes-field" class="w-full px-3 py-2 border border-gray-300 rounded-lg" rows="4" placeholder="Add notes about this activity..."></textarea>
+                <button id="save-notes-btn" class="mt-3 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Save Notes</button>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Get activity ID from either query parameter (?id=123) or URL path (/activities/123)
+        let activityId = new URLSearchParams(window.location.search).get('id');
+        if (!activityId) {
+            // Try to extract from path: /activities/uuid-with-hyphens
+            const pathMatch = window.location.pathname.match(/\/activities\/([a-f0-9\-]+)$/);
+            if (pathMatch) {
+                activityId = pathMatch[1];
+            }
+        }
+        let activity = null;
+        let map = null;
+        let charts = {};
+
+        async function init() {
+            if (!activityId) {
+                alert('No activity ID provided');
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/activity/${activityId}`);
+                activity = await res.json();
+
+                if (!res.ok || !activity) throw new Error('Activity not found');
+
+                displayActivity();
+                setupEventListeners();
+            } catch (err) {
+                console.error('Error loading activity:', err);
+                document.body.innerHTML = '<div class="p-8 text-red-600">Error loading activity</div>';
+            }
+        }
+
+        function displayActivity() {
+            // Header
+            document.getElementById('activity-name').textContent = activity.name;
+            document.getElementById('activity-date').textContent = new Date(activity.date).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+            // Quick stats
+            document.getElementById('stat-distance').textContent = activity.distance_km.toFixed(1) + ' km';
+            document.getElementById('stat-duration').textContent = formatDuration(activity.duration_seconds);
+            document.getElementById('stat-pace').textContent = activity.avg_pace;
+            document.getElementById('stat-hr').textContent = (activity.avg_hr || '-') + (activity.avg_hr ? ' bpm' : '');
+            document.getElementById('stat-elevation').textContent = (activity.elevation_gain || 0).toFixed(0) + ' m';
+            document.getElementById('stat-effort').textContent = (activity.relative_effort || 0).toFixed(0);
+
+            // Detailed metrics
+            document.getElementById('metric-hr-max').textContent = (activity.max_hr || '-') + (activity.max_hr ? ' bpm' : '');
+            document.getElementById('metric-hr-min').textContent = (activity.min_hr || '-') + (activity.min_hr ? ' bpm' : '');
+            document.getElementById('metric-cadence-max').textContent = (activity.max_cadence || '-') + (activity.max_cadence ? ' spm' : '');
+            document.getElementById('metric-cadence-avg').textContent = (activity.avg_cadence || '-') + (activity.avg_cadence ? ' spm' : '');
+            document.getElementById('metric-speed-max').textContent = (activity.max_speed || '-') + (activity.max_speed ? ' km/h' : '');
+            document.getElementById('metric-speed-avg').textContent = (activity.avg_speed || '-') + (activity.avg_speed ? ' km/h' : '');
+            document.getElementById('metric-elev-gain').textContent = (activity.elevation_gain || 0).toFixed(0) + ' m';
+            document.getElementById('metric-elev-loss').textContent = (activity.elevation_loss || 0).toFixed(0) + ' m';
+            document.getElementById('metric-elev-max').textContent = (activity.max_elevation || '-') + (activity.max_elevation ? ' m' : '');
+            document.getElementById('metric-elev-min').textContent = (activity.min_elevation || '-') + (activity.min_elevation ? ' m' : '');
+            document.getElementById('metric-power-avg').textContent = (activity.avg_power || '-') + (activity.avg_power ? ' W' : '');
+            document.getElementById('metric-power-max').textContent = (activity.max_power || '-') + (activity.max_power ? ' W' : '');
+
+            // Notes
+            document.getElementById('notes-field').value = activity.notes || '';
+
+            // Map
+            displayMap();
+
+            // Charts & Tables
+            displayGraphs();
+            displayLaps();
+            displayBestEfforts();
+            displayHRZones();
+        }
+
+        function displayMap() {
+            if (!map) {
+                map = L.map('map').setView([0, 0], 10);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap contributors'
+                }).addTo(map);
+            }
+
+            if (activity.route_coords && activity.route_coords.length > 0) {
+                L.polyline(activity.route_coords, { color: '#3b82f6', weight: 3 }).addTo(map);
+                const bounds = L.latLngBounds(activity.route_coords);
+                map.fitBounds(bounds);
+            }
+        }
+
+        function displayGraphs() {
+            if (!activity.graph) return;
+
+            const data = activity.graph;
+
+            // Pace & Elevation
+            const ctx1 = document.getElementById('pace-elevation-chart').getContext('2d');
+            if (charts.pace) charts.pace.destroy();
+            charts.pace = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: data.labels,
+                    datasets: [
+                        { label: 'Pace (min/km)', data: data.pace, borderColor: '#3b82f6', yAxisID: 'y', tension: 0.3 },
+                        { label: 'Elevation (m)', data: data.elevation, borderColor: '#8b5cf6', yAxisID: 'y1', tension: 0.3 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { title: { display: true, text: 'Pace' } },
+                        y1: { position: 'right', title: { display: true, text: 'Elevation' } }
+                    }
+                }
+            });
+
+            // HR & Cadence
+            const ctx2 = document.getElementById('hr-cadence-chart').getContext('2d');
+            if (charts.hr) charts.hr.destroy();
+            charts.hr = new Chart(ctx2, {
+                type: 'line',
+                data: {
+                    labels: data.labels,
+                    datasets: [
+                        { label: 'HR (bpm)', data: data.hr, borderColor: '#ef4444', yAxisID: 'y', tension: 0.3 },
+                        { label: 'Cadence (spm)', data: data.cadence, borderColor: '#f59e0b', yAxisID: 'y1', tension: 0.3 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { title: { display: true, text: 'HR' } },
+                        y1: { position: 'right', title: { display: true, text: 'Cadence' } }
+                    }
+                }
+            });
+        }
+
+        function displayLaps() {
+            const laps = activity.laps || [];
+            if (laps.length === 0) {
+                document.getElementById('laps-table').innerHTML = '<tr><td colspan="5" class="px-4 py-2 text-center text-gray-600">No lap data</td></tr>';
+                return;
+            }
+
+            const html = laps.map((lap, idx) => `
+                <tr class="border-b hover:bg-gray-50">
+                    <td class="px-4 py-2">${lap.lap}</td>
+                    <td class="px-4 py-2">${lap.distance} km</td>
+                    <td class="px-4 py-2">${lap.pace}</td>
+                    <td class="px-4 py-2">${lap.cad || '-'}</td>
+                    <td class="px-4 py-2">${lap.hr || '-'}</td>
+                </tr>
+            `).join('');
+
+            document.getElementById('laps-table').innerHTML = html;
+        }
+
+        function displayBestEfforts() {
+            const efforts = activity.best_efforts || [];
+            if (efforts.length === 0) {
+                document.getElementById('efforts-table').innerHTML = '<tr><td colspan="5" class="px-4 py-2 text-center text-gray-600">No effort data</td></tr>';
+                return;
+            }
+
+            const html = efforts.map(e => `
+                <tr class="border-b hover:bg-gray-50">
+                    <td class="px-4 py-2">${e.distance_name}</td>
+                    <td class="px-4 py-2">${formatDuration(e.elapsed_seconds)}</td>
+                    <td class="px-4 py-2">${e.pace}</td>
+                    <td class="px-4 py-2">${e.avg_hr || '-'}</td>
+                    <td class="px-4 py-2">${e.is_record ? '🥇 PR' : e.was_record_at_time ? '📊 Historic' : '-'}</td>
+                </tr>
+            `).join('');
+
+            document.getElementById('efforts-table').innerHTML = html;
+        }
+
+        function displayHRZones() {
+            const zones = activity.hr_zones || [];
+            if (zones.length === 0) {
+                document.getElementById('hr-zones-container').innerHTML = '<p class="text-gray-600">No HR zone data</p>';
+                return;
+            }
+
+            const html = zones.map(z => {
+                const pct = (z.pct * 100).toFixed(1);
+                return `
+                    <div class="flex items-center gap-4">
+                        <span class="font-medium w-24">${z.zone_name}</span>
+                        <div class="flex-1 bg-gray-200 rounded-full overflow-hidden h-6" style="background: linear-gradient(90deg, hsl(${z.zone * 30}, 70%, 50%) 0%, hsl(${z.zone * 30}, 70%, 50%) ${pct}%, #e5e7eb ${pct}%, #e5e7eb 100%)">
+                        </div>
+                        <span class="text-sm text-gray-600 w-12 text-right">${pct}%</span>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('hr-zones-container').innerHTML = html;
+        }
+
+        function setupEventListeners() {
+            document.getElementById('save-notes-btn').addEventListener('click', async () => {
+                const notes = document.getElementById('notes-field').value;
+                try {
+                    const res = await fetch(`/api/activity/${activityId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ notes })
+                    });
+                    if (res.ok) alert('Notes saved!');
+                } catch (err) {
+                    alert('Error saving notes');
+                }
+            });
+
+            document.getElementById('delete-btn').addEventListener('click', async () => {
+                if (!confirm('Are you sure? This cannot be undone.')) return;
+                try {
+                    const res = await fetch(`/api/activity/${activityId}`, { method: 'DELETE' });
+                    if (res.ok) {
+                        window.location.href = '/activities';
+                    }
+                } catch (err) {
+                    alert('Error deleting activity');
+                }
+            });
+        }
+
+        function formatDuration(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            return (h > 0 ? h + ':' : '') + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+        }
+
+        init();
+    </script>
+</body>
+</html>

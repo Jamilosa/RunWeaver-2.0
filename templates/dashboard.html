@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RunWeaver - Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/vendor/chart.umd.js"></script>
+    <script src="/static/vendor/leaflet.js"></script>
+    <link rel="stylesheet" href="/static/vendor/leaflet.css">
+</head>
+<body class="bg-gray-50">
+    <div class="min-h-screen">
+        <!-- Header -->
+        <header class="bg-white shadow">
+            <div class="max-w-7xl mx-auto px-4 py-6">
+                <h1 class="text-3xl font-bold text-gray-900">Dashboard</h1>
+                <p class="text-gray-600 mt-2">Your training overview and statistics</p>
+            </div>
+        </header>
+
+        <!-- Navigation -->
+        <nav class="bg-white border-b border-gray-200">
+            <div class="max-w-7xl mx-auto px-4">
+                <div class="flex gap-4">
+                    <a href="/" class="px-4 py-3 text-gray-700 hover:text-blue-600 border-b-2 border-transparent hover:border-blue-600">Merge Tool</a>
+                    <a href="/dashboard" class="px-4 py-3 text-blue-600 border-b-2 border-blue-600">Dashboard</a>
+                    <a href="/activities" class="px-4 py-3 text-gray-700 hover:text-blue-600 border-b-2 border-transparent hover:border-blue-600">Activities</a>
+                    <a href="/dashboard" class="ml-auto px-4 py-3 text-gray-700 hover:text-blue-600">Settings</a>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="max-w-7xl mx-auto px-4 py-8">
+            <!-- Quick Stats -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+                <div class="bg-white rounded-lg shadow p-6">
+                    <p class="text-sm text-gray-600">Total Runs</p>
+                    <p id="stat-total-runs" class="text-3xl font-bold text-blue-600 mt-2">-</p>
+                </div>
+                <div class="bg-white rounded-lg shadow p-6">
+                    <p class="text-sm text-gray-600">Total Distance</p>
+                    <p id="stat-total-km" class="text-3xl font-bold text-green-600 mt-2">-</p>
+                </div>
+                <div class="bg-white rounded-lg shadow p-6">
+                    <p class="text-sm text-gray-600">Avg Pace</p>
+                    <p id="stat-avg-pace" class="text-3xl font-bold text-purple-600 mt-2">-</p>
+                </div>
+                <div class="bg-white rounded-lg shadow p-6">
+                    <p class="text-sm text-gray-600">This Week</p>
+                    <p id="stat-week-km" class="text-2xl font-bold text-orange-600 mt-2">-</p>
+                    <p id="stat-week-runs" class="text-sm text-gray-600 mt-1">runs</p>
+                </div>
+            </div>
+
+            <!-- Charts Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                <!-- Weekly Volume -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Weekly Volume (12 weeks)</h2>
+                    <canvas id="weekly-volume-chart" height="80"></canvas>
+                </div>
+
+                <!-- VO2max & Records -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Personal Records</h2>
+                    <div id="records-list" class="space-y-3">
+                        <p class="text-gray-600">Loading records...</p>
+                    </div>
+                </div>
+
+                <!-- Suffer Score -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Daily Suffer Score</h2>
+                    <div class="flex gap-2 mb-4">
+                        <button class="px-3 py-1 text-sm rounded hover:bg-gray-100" onclick="loadSufferScore(7)">7D</button>
+                        <button class="px-3 py-1 text-sm rounded bg-blue-100 text-blue-900" onclick="loadSufferScore(30)">30D</button>
+                        <button class="px-3 py-1 text-sm rounded hover:bg-gray-100" onclick="loadSufferScore(90)">90D</button>
+                    </div>
+                    <canvas id="suffer-score-chart" height="100"></canvas>
+                </div>
+
+                <!-- Fitness & Fatigue -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Fitness & Fatigue (TSB)</h2>
+                    <canvas id="fitness-chart" height="100"></canvas>
+                </div>
+            </div>
+
+            <!-- Map -->
+            <div class="bg-white rounded-lg shadow p-6 mb-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Recent Routes (Last 10 Activities)</h2>
+                <div id="map" style="height: 400px;" class="rounded-lg"></div>
+            </div>
+
+            <!-- Relative Effort (30 days) -->
+            <div class="bg-white rounded-lg shadow p-6 mb-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Relative Effort (30 Days)</h2>
+                <canvas id="effort-chart" height="100"></canvas>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let charts = {};
+        let map = null;
+
+        // Initialize
+        async function init() {
+            await loadStats();
+            await loadWeeklyVolume();
+            await loadRecords();
+            await loadSufferScore(30);
+            await loadFitness();
+            await loadEffort();
+            await loadMap();
+        }
+
+        async function loadStats() {
+            try {
+                const res = await fetch('/api/stats');
+                const data = await res.json();
+
+                document.getElementById('stat-total-runs').textContent = data.total_runs || 0;
+                document.getElementById('stat-total-km').textContent = (data.total_km || 0).toFixed(1) + ' km';
+                document.getElementById('stat-avg-pace').textContent = data.avg_pace || '-';
+                document.getElementById('stat-week-km').textContent = (data.week_km || 0).toFixed(1) + ' km';
+                document.getElementById('stat-week-runs').textContent = (data.week_runs || 0) + ' runs';
+            } catch (err) {
+                console.error('Error loading stats:', err);
+            }
+        }
+
+        async function loadWeeklyVolume() {
+            try {
+                const res = await fetch('/api/weekly-volume');
+                const data = await res.json();
+
+                const weeks = data.weeks || [];
+                const labels = weeks.map(w => w.week_start);
+                const volumes = weeks.map(w => w.km);
+
+                const ctx = document.getElementById('weekly-volume-chart').getContext('2d');
+                charts.weekly = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Distance (km)',
+                            data: volumes,
+                            backgroundColor: '#3b82f6',
+                            borderRadius: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+            } catch (err) {
+                console.error('Error loading weekly volume:', err);
+            }
+        }
+
+        async function loadRecords() {
+            try {
+                const res = await fetch('/api/records');
+                const data = await res.json();
+
+                const html = (data.records || []).slice(0, 10).map(r => `
+                    <div class="flex justify-between items-center p-2 bg-gray-50 rounded">
+                        <span class="font-medium text-gray-900">${r.distance_name}</span>
+                        <div class="text-right">
+                            <p class="font-mono font-bold text-blue-600">${r.pace}</p>
+                            <p class="text-xs text-gray-500">${new Date(r.date).toLocaleDateString()}</p>
+                        </div>
+                    </div>
+                `).join('');
+
+                document.getElementById('records-list').innerHTML = html || '<p class="text-gray-600">No records yet</p>';
+            } catch (err) {
+                console.error('Error loading records:', err);
+            }
+        }
+
+        async function loadSufferScore(days) {
+            try {
+                const res = await fetch(`/api/suffer-score?days=${days}`);
+                const data = await res.json();
+
+                const ctx = document.getElementById('suffer-score-chart').getContext('2d');
+                if (charts.suffer) charts.suffer.destroy();
+
+                charts.suffer = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: data.labels || [],
+                        datasets: [{
+                            label: 'Suffer Score',
+                            data: data.values || [],
+                            backgroundColor: '#ef4444',
+                            borderRadius: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+            } catch (err) {
+                console.error('Error loading suffer score:', err);
+            }
+        }
+
+        async function loadFitness() {
+            try {
+                const res = await fetch('/api/fitness');
+                const data = await res.json();
+
+                const ctx = document.getElementById('fitness-chart').getContext('2d');
+                if (charts.fitness) charts.fitness.destroy();
+
+                const dates = (data.data || []).map(d => new Date(d.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+                
+                charts.fitness = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: dates,
+                        datasets: [
+                            { label: 'CTL (Fitness)', data: (data.data || []).map(d => d.ctl), borderColor: '#3b82f6', tension: 0.3 },
+                            { label: 'ATL (Fatigue)', data: (data.data || []).map(d => d.atl), borderColor: '#ef4444', tension: 0.3 },
+                            { label: 'TSB (Form)', data: (data.data || []).map(d => d.tsb), borderColor: '#10b981', tension: 0.3 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        interaction: { mode: 'index', intersect: false },
+                        scales: { y: { beginAtZero: false } }
+                    }
+                });
+            } catch (err) {
+                console.error('Error loading fitness:', err);
+            }
+        }
+
+        async function loadEffort() {
+            try {
+                const res = await fetch('/api/relative-effort-30d');
+                const data = await res.json();
+
+                const ctx = document.getElementById('effort-chart').getContext('2d');
+                if (charts.effort) charts.effort.destroy();
+
+                charts.effort = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: data.labels || [],
+                        datasets: [{
+                            label: 'Relative Effort',
+                            data: data.values || [],
+                            borderColor: '#8b5cf6',
+                            backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                            tension: 0.3,
+                            fill: true,
+                            spanGaps: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: { legend: { display: true } },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+            } catch (err) {
+                console.error('Error loading effort:', err);
+            }
+        }
+
+        async function loadMap() {
+            try {
+                if (!map) {
+                    map = L.map('map').setView([40, -95], 4);
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '&copy; OpenStreetMap contributors'
+                    }).addTo(map);
+                }
+
+                const res = await fetch('/api/recent-routes');
+                const data = await res.json();
+
+                const colors = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6'];
+                (data.routes || []).forEach((route, idx) => {
+                    if (route.coords && route.coords.length > 0) {
+                        const latlngs = route.coords.map(c => [c.lat, c.lon]);
+                        L.polyline(latlngs, { color: colors[idx % colors.length], weight: 2, opacity: 0.7 })
+                            .bindPopup(`${route.name} · ${route.distance_km.toFixed(1)} km`)
+                            .addTo(map);
+                    }
+                });
+            } catch (err) {
+                console.error('Error loading map:', err);
+            }
+        }
+
+        window.loadSufferScore = loadSufferScore;
+        init();
+    </script>
+</body>
+</html>

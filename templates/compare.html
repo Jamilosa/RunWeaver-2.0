@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RunWeaver - Compare Activities</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/vendor/chart.umd.js"></script>
+    <script src="/static/vendor/leaflet.js"></script>
+    <link rel="stylesheet" href="/static/vendor/leaflet.css">
+</head>
+<body class="bg-gray-50">
+    <div class="min-h-screen">
+        <!-- Header -->
+        <header class="bg-white shadow">
+            <div class="max-w-7xl mx-auto px-4 py-6">
+                <h1 class="text-3xl font-bold text-gray-900">Compare Activities</h1>
+                <p class="text-gray-600 mt-2">Analyze multiple runs side-by-side</p>
+            </div>
+        </header>
+
+        <!-- Navigation -->
+        <nav class="bg-white border-b border-gray-200">
+            <div class="max-w-7xl mx-auto px-4">
+                <div class="flex gap-4">
+                    <a href="/" class="px-4 py-3 text-gray-700 hover:text-blue-600">Merge Tool</a>
+                    <a href="/dashboard" class="px-4 py-3 text-gray-700 hover:text-blue-600">Dashboard</a>
+                    <a href="/activities" class="px-4 py-3 text-gray-700 hover:text-blue-600">Activities</a>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="max-w-7xl mx-auto px-4 py-8">
+            <!-- Activity Selector -->
+            <div class="bg-white rounded-lg shadow p-6 mb-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Select Activities to Compare</h2>
+                <div class="space-y-4">
+                    <div class="flex gap-4 items-end">
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Activity 1</label>
+                            <select id="activity-1-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                <option value="">Select an activity...</option>
+                            </select>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Activity 2</label>
+                            <select id="activity-2-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                <option value="">Select an activity...</option>
+                            </select>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Activity 3 (Optional)</label>
+                            <select id="activity-3-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                <option value="">Select an activity...</option>
+                            </select>
+                        </div>
+                        <button id="compare-btn" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Compare</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Comparison Results -->
+            <div id="results-section" class="hidden space-y-8">
+                <!-- Activity Cards -->
+                <div id="cards-container" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Will be populated -->
+                </div>
+
+                <!-- Routes Map Overlay -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Routes Overlay</h2>
+                    <div id="routes-map" style="height: 400px;" class="rounded-lg"></div>
+                </div>
+
+                <!-- Metrics Comparison Table -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Metrics Comparison</h2>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead class="bg-gray-50 border-b">
+                                <tr>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-700">Metric</th>
+                                    <th id="card-1-header" class="px-4 py-2 text-left font-medium text-gray-700">-</th>
+                                    <th id="card-2-header" class="px-4 py-2 text-left font-medium text-gray-700">-</th>
+                                    <th id="card-3-header" class="px-4 py-2 text-left font-medium text-gray-700 hidden">-</th>
+                                </tr>
+                            </thead>
+                            <tbody id="metrics-table" class="text-gray-700">
+                                <tr><td colspan="4" class="px-4 py-2 text-center">Select activities to compare</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Pace Comparison Chart -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Pace Over Distance</h2>
+                    <canvas id="pace-compare-chart" height="80"></canvas>
+                </div>
+
+                <!-- HR Comparison Chart -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Heart Rate Over Distance</h2>
+                    <canvas id="hr-compare-chart" height="80"></canvas>
+                </div>
+
+                <!-- Elevation Comparison Chart -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Elevation Profile</h2>
+                    <canvas id="elevation-compare-chart" height="80"></canvas>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let activities = [];
+        let allActivities = [];
+        let maps = {};
+
+        async function init() {
+            await loadActivityList();
+            document.getElementById('compare-btn').addEventListener('click', compareActivities);
+        }
+
+        async function loadActivityList() {
+            try {
+                const res = await fetch('/api/activities?limit=1000');
+                const data = await res.json();
+                allActivities = data.activities || [];
+
+                ['activity-1-select', 'activity-2-select', 'activity-3-select'].forEach(id => {
+                    const select = document.getElementById(id);
+                    const html = allActivities.map(a => `
+                        <option value="${a.id}">${a.name} (${new Date(a.date).toLocaleDateString()}) - ${a.distance_km.toFixed(1)} km</option>
+                    `).join('');
+                    select.innerHTML = '<option value="">Select an activity...</option>' + html;
+                });
+            } catch (err) {
+                console.error('Error loading activities:', err);
+            }
+        }
+
+        async function compareActivities() {
+            const ids = [
+                document.getElementById('activity-1-select').value,
+                document.getElementById('activity-2-select').value,
+                document.getElementById('activity-3-select').value
+            ].filter(Boolean);
+
+            if (ids.length < 2) {
+                alert('Please select at least 2 activities');
+                return;
+            }
+
+            try {
+                activities = [];
+                for (const id of ids) {
+                    const res = await fetch(`/api/activity/${id}`);
+                    const activity = await res.json();
+                    activities.push(activity);
+                }
+
+                displayComparison();
+            } catch (err) {
+                console.error('Error fetching activities:', err);
+            }
+        }
+
+        function displayComparison() {
+            const colors = ['#3b82f6', '#ef4444', '#10b981'];
+
+            // Activity Cards
+            const cardsHtml = activities.map((a, i) => `
+                <div class="bg-white rounded-lg shadow p-6 border-l-4" style="border-color: ${colors[i]}">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-4">${a.name}</h3>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between"><span class="text-gray-600">Date</span><span class="font-medium">${new Date(a.date).toLocaleDateString()}</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Distance</span><span class="font-medium">${a.distance_km.toFixed(1)} km</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Duration</span><span class="font-medium">${formatDuration(a.duration_seconds)}</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Pace</span><span class="font-medium">${a.avg_pace}</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Avg HR</span><span class="font-medium">${a.avg_hr || '-'} bpm</span></div>
+                        <div class="flex justify-between"><span class="text-gray-600">Elevation</span><span class="font-medium">${(a.elevation_gain || 0).toFixed(0)} m</span></div>
+                    </div>
+                </div>
+            `).join('');
+
+            document.getElementById('cards-container').innerHTML = cardsHtml;
+
+            // Headers
+            ['activity-1-select', 'activity-2-select', 'activity-3-select'].forEach((selectId, i) => {
+                const select = document.getElementById(selectId);
+                const label = select.options[select.selectedIndex].text;
+                const headerId = 'card-' + (i+1) + '-header';
+                const header = document.getElementById(headerId);
+                if (header) {
+                    header.textContent = label.split(' (')[0];
+                    if (i === 2) header.classList.toggle('hidden', !select.value);
+                }
+            });
+
+            // Metrics Table
+            displayMetricsTable();
+
+            // Charts
+            displayRouteMap();
+            displayPaceChart();
+            displayHRChart();
+            displayElevationChart();
+
+            document.getElementById('results-section').classList.remove('hidden');
+        }
+
+        function displayMetricsTable() {
+            const metrics = [
+                { label: 'Distance (km)', key: d => d.distance_km.toFixed(2) },
+                { label: 'Duration', key: d => formatDuration(d.duration_seconds) },
+                { label: 'Pace (min/km)', key: d => d.avg_pace },
+                { label: 'Avg HR (bpm)', key: d => (d.avg_hr || '-') },
+                { label: 'Max HR (bpm)', key: d => (d.max_hr || '-') },
+                { label: 'Avg Cadence (spm)', key: d => (d.avg_cadence || '-') },
+                { label: 'Elevation Gain (m)', key: d => (d.elevation_gain || 0).toFixed(0) },
+                { label: 'Elevation Loss (m)', key: d => (d.elevation_loss || 0).toFixed(0) },
+                { label: 'Avg Speed (km/h)', key: d => (d.avg_speed || '-') }
+            ];
+
+            const html = metrics.map(m => {
+                const values = activities.map(a => m.key(a));
+                return `
+                    <tr class="border-b hover:bg-gray-50">
+                        <td class="px-4 py-2 font-medium">${m.label}</td>
+                        <td class="px-4 py-2">${values[0]}</td>
+                        <td class="px-4 py-2">${values[1]}</td>
+                        ${activities.length > 2 ? `<td class="px-4 py-2">${values[2]}</td>` : ''}
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('metrics-table').innerHTML = html;
+        }
+
+        function displayRouteMap() {
+            const mapId = 'routes-map';
+            if (!maps[mapId]) {
+                maps[mapId] = L.map(mapId).setView([40, -95], 4);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap contributors'
+                }).addTo(maps[mapId]);
+            }
+
+            const colors = ['#3b82f6', '#ef4444', '#10b981'];
+            const bounds = [];
+
+            activities.forEach((a, i) => {
+                if (a.trackpoints_coords && a.trackpoints_coords.length > 0) {
+                    const coords = a.trackpoints_coords.map(t => [t.lat, t.lon]);
+                    L.polyline(coords, { color: colors[i], weight: 2, opacity: 0.7 })
+                        .bindPopup(`${a.name}`)
+                        .addTo(maps[mapId]);
+                    bounds.push(...coords);
+                }
+            });
+
+            if (bounds.length > 0) {
+                const latLngBounds = L.latLngBounds(bounds);
+                maps[mapId].fitBounds(latLngBounds);
+            }
+        }
+
+        function displayPaceChart() {
+            const ctx = document.getElementById('pace-compare-chart').getContext('2d');
+            if (window.paceChart) window.paceChart.destroy();
+
+            const colors = ['#3b82f6', '#ef4444', '#10b981'];
+            const datasets = activities.map((a, i) => ({
+                label: a.name.split(' (')[0],
+                data: a.graph_data?.pace || [],
+                borderColor: colors[i],
+                tension: 0.3
+            }));
+
+            window.paceChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: activities[0].graph_data?.labels || [],
+                    datasets
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false }
+                }
+            });
+        }
+
+        function displayHRChart() {
+            const ctx = document.getElementById('hr-compare-chart').getContext('2d');
+            if (window.hrChart) window.hrChart.destroy();
+
+            const colors = ['#3b82f6', '#ef4444', '#10b981'];
+            const datasets = activities.map((a, i) => ({
+                label: a.name.split(' (')[0],
+                data: a.graph_data?.hr || [],
+                borderColor: colors[i],
+                tension: 0.3
+            }));
+
+            window.hrChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: activities[0].graph_data?.labels || [],
+                    datasets
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false }
+                }
+            });
+        }
+
+        function displayElevationChart() {
+            const ctx = document.getElementById('elevation-compare-chart').getContext('2d');
+            if (window.elevChart) window.elevChart.destroy();
+
+            const colors = ['#3b82f6', '#ef4444', '#10b981'];
+            const datasets = activities.map((a, i) => ({
+                label: a.name.split(' (')[0],
+                data: a.graph_data?.elevation || [],
+                borderColor: colors[i],
+                fill: false,
+                tension: 0.3
+            }));
+
+            window.elevChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: activities[0].graph_data?.labels || [],
+                    datasets
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false }
+                }
+            });
+        }
+
+        function formatDuration(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            return (h > 0 ? h + 'h ' : '') + m + 'm';
+        }
+
+        init();
+    </script>
+</body>
+</html>
